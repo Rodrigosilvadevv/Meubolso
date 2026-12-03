@@ -133,27 +133,43 @@ async function loadProducts(ids) {
   return products || []
 }
 
+const UNIT = { DAY: ['dia', 'dias'], WEEK: ['semana', 'semanas'], MONTH: ['mês', 'meses'], YEAR: ['ano', 'anos'] }
+const periodText = (n, unit) => {
+  const u = UNIT[String(unit || '').toUpperCase()]
+  if (!u) return ''
+  const k = Number(n) || 1
+  return `${k} ${k === 1 ? u[0] : u[1]}`
+}
+
+// Lê a oferta introdutória (teste grátis ou preço promocional) configurada na App Store.
+const introOf = product => {
+  const i = product?.introPrice
+  if (!i) return null
+  const period = periodText(i.periodNumberOfUnits, i.periodUnit)
+  return { free: !i.price, priceString: i.priceString || '', period, cycles: i.cycles || 1 }
+}
+
+// Devolve { premium: 'R$ 19,90', premiumIntro: {...} | null, plus: ..., plusIntro: ... }
 export async function getPrices() {
   if (!isNative) return {}
   const out = {}
+  const take = (k, product) => {
+    if (!product?.priceString || out[k]) return
+    out[k] = product.priceString
+    out[`${k}Intro`] = introOf(product)
+  }
 
   try {
     const list = await loadPackages()
-    for (const k of Object.keys(PRODUCT_IDS)) {
-      const p = list.find(x => x?.product?.identifier === PRODUCT_IDS[k])
-      if (p?.product?.priceString) out[k] = p.product.priceString
-    }
+    for (const k of Object.keys(PRODUCT_IDS)) take(k, list.find(x => x?.product?.identifier === PRODUCT_IDS[k])?.product)
   } catch (e) {
     console.error('Erro ao buscar offerings:', e)
   }
 
-  if (Object.keys(out).length < Object.keys(PRODUCT_IDS).length) {
+  if (Object.keys(PRODUCT_IDS).some(k => !out[k])) {
     try {
       const products = await loadProducts(Object.values(PRODUCT_IDS))
-      for (const k of Object.keys(PRODUCT_IDS)) {
-        const p = products.find(x => x?.identifier === PRODUCT_IDS[k])
-        if (!out[k] && p?.priceString) out[k] = p.priceString
-      }
+      for (const k of Object.keys(PRODUCT_IDS)) take(k, products.find(x => x?.identifier === PRODUCT_IDS[k]))
     } catch (e) {
       console.error('Erro ao buscar produtos:', e)
     }

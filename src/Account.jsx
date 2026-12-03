@@ -5,8 +5,7 @@ import NomeEditor from './NomeEditor.jsx'
 import { getPrices, manageSubscription } from './purchases'
 import { Indique } from './Extras'
 
-const Policy = () => <a href="/privacidade.html" target="_blank" rel="noreferrer">Política de Privacidade e LGPD</a>
-const Eula = () => <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" target="_blank" rel="noreferrer">Termos de Uso</a>
+import { Policy, Eula, LegalLinks, SubTerms } from './Legal.jsx'
 
 export function Auth() {
   const ref = localStorage.getItem('bolso:ref')
@@ -84,7 +83,7 @@ export function Auth() {
       </section>
       <section className="box">
         <div className="seg">{[['in', 'Entrar'], ['up', 'Criar conta']].map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>{l}</button>)}</div>
-        {ref && <p className="good">Você veio por indicação: 30 dias grátis ao criar a conta.</p>}
+        {ref && <p className="good">Você veio por indicação: 30 dias grátis ao criar a conta. Não pedimos cartão e nada é cobrado automaticamente ao fim desse período.</p>}
         {!ref && mode === 'up' && <input placeholder="Código ou link de indicação (opcional)" value={code} onChange={e => setCode(e.target.value)} />}
         <button className="ghost" disabled={busy} onClick={() => social('apple')}>Continuar com Apple</button>
         <p className="muted">ou com telefone e senha</p>
@@ -100,6 +99,9 @@ export function Auth() {
     </main>
   )
 }
+
+// Texto do botão: se houver teste grátis na App Store, deixa claro que é teste e não esconde a cobrança.
+const cta = (intro, name) => intro?.free ? `Começar ${intro.period} grátis do ${name}` : `Assinar ${name}`
 
 export function Paywall({ cloud }) {
   const p = cloud.profile
@@ -148,15 +150,18 @@ export function Paywall({ cloud }) {
           <h2>Premium</h2>
           <p className="big">{prices.premium || 'R$ 19,90'}<small>por mês</small></p>
           <p className="muted">Até 3 objetivos, renda variável, relatórios, avisos e chat com a equipe.</p>
-          <button className="cta" disabled={!!busy} onClick={() => buy('premium')}>{busy === 'premium' ? 'Aguarde…' : 'Assinar Premium'}</button>
+          <button className="cta" disabled={!!busy} onClick={() => buy('premium')}>{busy === 'premium' ? 'Aguarde…' : cta(prices.premiumIntro, 'Premium')}</button>
+          <SubTerms name="Premium" price={prices.premium || 'R$ 19,90'} intro={prices.premiumIntro} />
         </section>
         <section className="hero-card">
           <h2>Premium Plus</h2>
           <p className="big">{prices.plus || 'R$ 29,90'}<small>por mês</small></p>
           <p className="muted">Tudo do Premium, até 5 objetivos, importação de extrato (.OFX) e chat com assistente de IA.</p>
-          <button className="cta" disabled={!!busy} onClick={() => buy('plus')}>{busy === 'plus' ? 'Aguarde…' : 'Assinar Plus'}</button>
+          <button className="cta" disabled={!!busy} onClick={() => buy('plus')}>{busy === 'plus' ? 'Aguarde…' : cta(prices.plusIntro, 'Plus')}</button>
+          <SubTerms name="Premium Plus" price={prices.plus || 'R$ 29,90'} intro={prices.plusIntro} />
         </section>
       </div>
+      <LegalLinks />
       {msg && <p className="err" role="alert">{msg}</p>}
 
       {!showRef
@@ -173,7 +178,7 @@ export function Paywall({ cloud }) {
         <button className="ghost" disabled={!!busy} onClick={restore}>{busy === 'restore' ? 'Restaurando…' : 'Restaurar compras'}</button>
         <button className="ghost" onClick={cloud.logout}>Sair</button>
       </div>
-      <p className="tiny"><Policy /> · <Eula /></p>
+      <p className="tiny"><Eula label="Termos de Uso" /> · <Policy /></p>
     </main>
   )
 }
@@ -340,16 +345,23 @@ function Perfil({ cloud, say, P }) {
         <p className="tiny">Inclui até {P.limit} {P.limit === 1 ? 'objetivo' : 'objetivos'}{P.canVar ? ', renda variável' : ''}{P.canImport ? ' e importação de extrato (.OFX)' : ''}.</p>
 
         {!paid && <>
-          <button className="cta" disabled={!!busy} onClick={() => up('premium')}>{busy === 'premium' ? 'Aguarde…' : `Assinar Premium ${prices.premium || 'R$ 19,90'}/mês`}</button>
-          <button className="cta" disabled={!!busy} onClick={() => up('plus')}>{busy === 'plus' ? 'Aguarde…' : `Assinar Plus ${prices.plus || 'R$ 29,90'}/mês`}</button>
+          {left > 0 && <p className="tiny">O mês grátis do app não gera cobrança. Se assinar agora, a cobrança da App Store começa na confirmação da compra{prices.premiumIntro?.free || prices.plusIntro?.free ? ', ou ao fim do teste grátis da App Store, quando houver' : ''}.</p>}
+          <button className="cta" disabled={!!busy} onClick={() => up('premium')}>{busy === 'premium' ? 'Aguarde…' : `${cta(prices.premiumIntro, 'Premium')} · ${prices.premium || 'R$ 19,90'}/mês`}</button>
+          <SubTerms name="Premium" price={prices.premium || 'R$ 19,90'} intro={prices.premiumIntro} />
+          <button className="cta" disabled={!!busy} onClick={() => up('plus')}>{busy === 'plus' ? 'Aguarde…' : `${cta(prices.plusIntro, 'Plus')} · ${prices.plus || 'R$ 29,90'}/mês`}</button>
+          <SubTerms name="Premium Plus" price={prices.plus || 'R$ 29,90'} intro={prices.plusIntro} />
         </>}
-        {p?.plan === 'premium' &&
-          <button className="cta" disabled={!!busy} onClick={() => up('plus')}>{busy === 'plus' ? 'Aguarde…' : `Fazer upgrade para Plus ${prices.plus || 'R$ 29,90'}/mês`}</button>}
+        {p?.plan === 'premium' && <>
+          <button className="cta" disabled={!!busy} onClick={() => up('plus')}>{busy === 'plus' ? 'Aguarde…' : `Fazer upgrade para Plus ${prices.plus || 'R$ 29,90'}/mês`}</button>
+          <SubTerms name="Premium Plus" price={prices.plus || 'R$ 29,90'} />
+        </>}
         {paid && <>
           <button className="ghost" onClick={manageSubscription}>Gerenciar ou cancelar assinatura</button>
           <p className="tiny">O cancelamento é feito na App Store e vale até o fim do período já pago.</p>
         </>}
         <button className="ghost" disabled={!!busy} onClick={restore}>{busy === 'restore' ? 'Restaurando…' : 'Restaurar compras'}</button>
+        <p className="tiny">Assinaturas mensais com renovação automática, cobradas na sua conta Apple. Cancele quando quiser em Ajustes → seu nome → Assinaturas, pelo menos 24 horas antes do fim do período.</p>
+        <LegalLinks />
       </section>
 
       <section className="danger">

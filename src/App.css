@@ -182,4 +182,14 @@ a{color:var(--ac)}
 .cd .cdots i{width:5px;height:5px;border-radius:50%}
 .cd .cdots i.bill{border-radius:1px;background:var(--imp)}
 .cd-day{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
-.cd-day h2{margin-bottom:4px}
+.cd-day h2{margin-bottom:4px}/* Termos de Uso / Política de Privacidade */
+.legal-links a{color:var(--ac);text-decoration:underline}
+.legal-sheet{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+.legal-bar{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line)}
+.legal-bar .ghost{margin:0;width:auto}
+.legal-sheet iframe{flex:1;border:0;width:100%;background:#fff}
+
+/* Condições da assinatura (Apple 3.1.2) */
+.sub-terms{margin:6px 0 10px}
+.sub-terms p{margin:4px 0}
+.sub-terms a{text-decoration:underline}

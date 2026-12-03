@@ -21,7 +21,7 @@ const newId = () => (lastId = Math.max(Date.now(), lastId + 1))
 
 export const EMPTY = {
   salary: 0, payDay: 5, fixed: [], varEss: 0, reservePct: 10,
-  goals: [], deposits: [], spends: [], variable: false, earns: [], paid: [],
+  goals: [], deposits: [], spends: [], variable: false, earns: [], paid: [], loans: [],
   refs: 0, hue: 172, mode: 'dark', hide: false, notifDay: '',
 }
 
@@ -106,6 +106,32 @@ const fetchPaid = async uid => {
   } catch (e) { console.warn('bolso_paid:', e?.message); return [] }
 }
 
+// Empréstimos (tabela bolso_loans, criada por supabase/migrations/002_bolso_loans.sql).
+// kind: 'lent' = eu emprestei (a pessoa me deve) · 'borrowed' = peguei emprestado (eu devo)
+// rate = juros simples ao mês, em %. payments = [{ date, value }]
+const LOANS = 'bolso_loans'
+const loanTo = r => ({
+  kind: r.kind === 'borrowed' ? 'borrowed' : 'lent',
+  person: String(r.person ?? '').trim(),
+  amount: money(r.amount),
+  rate: Math.max(0, Math.round(num(r.rate) * 100) / 100),
+  start_date: okDate(r.start) || isoNow(),
+  due_date: okDate(r.due),
+  note: String(r.note ?? ''),
+  payments: (Array.isArray(r.payments) ? r.payments : []).map(p => ({ date: okDate(p.date) || isoNow(), value: money(p.value) })).filter(p => p.value > 0),
+})
+const loanFrom = d => ({
+  id: Number(d.id), kind: d.kind, person: d.person || '', amount: Number(d.amount), rate: Number(d.rate) || 0,
+  start: d.start_date || '', due: d.due_date || '', note: d.note || '', payments: Array.isArray(d.payments) ? d.payments : [],
+})
+const fetchLoans = async uid => {
+  try {
+    const { data, error } = await sb.from(LOANS).select('*').eq('user_id', uid).order('id')
+    if (error) { console.warn('bolso_loans:', error.message); return [] }
+    return (data || []).map(loanFrom)
+  } catch (e) { console.warn('bolso_loans:', e?.message); return [] }
+}
+
 export const countRefs = async () => {
   try {
     const { count, error } = await sb.from('bolso_referrals').select('id', { count: 'exact', head: true })
@@ -124,6 +150,7 @@ export const bootstrap = async uid => {
   })
   data.refs = await countRefs()
   data.paid = await fetchPaid(uid)
+  data.loans = await fetchLoans(uid)
   return data
 }
 
@@ -262,6 +289,20 @@ export const makeActions = ({ get, set, uid, fail }) => {
         try { await sb.from(dc.table).delete().eq('user_id', uidNow).eq('id', dep.id) } catch {}
         throw e
       }
+    }),
+
+    // Empréstimos: cria (sem id) ou atualiza
+    saveLoan: guard(async l => {
+      const uidNow = me()
+      const q = l.id
+        ? sb.from(LOANS).update({ ...loanTo(l), updated_at: stamp() }).eq('user_id', uidNow).eq('id', l.id)
+        : sb.from(LOANS).insert({ user_id: uidNow, id: newId(), ...loanTo(l), updated_at: stamp() })
+      const row = loanFrom(await db(q.select().single(), LOANS))
+      list('loans', v => (v.some(x => x.id === row.id) ? v.map(x => (x.id === row.id ? row : x)) : [...v, row]))
+    }),
+    removeLoan: guard(async id => {
+      await db(sb.from(LOANS).delete().eq('user_id', me()).eq('id', id), LOANS)
+      list('loans', v => v.filter(x => x.id !== id))
     }),
   }
 }

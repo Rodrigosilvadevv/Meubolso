@@ -8,6 +8,7 @@ import { Auth, Paywall, Conta } from './Account'
 import { Ciclo } from './Ciclo'
 import { ImportCard } from './ImportOfx'
 import { CAT_BY_ID } from './categorize'
+import { Emprestimos, loanAlerts } from './Emprestimos'
 
 
 const LEVELS = {
@@ -42,6 +43,15 @@ function cycleAt(P, payDay, k) {
   return { start: at(y, m - k, payDay), end: at(y, m - k + 1, payDay) }
 }
 
+const cents = n => Math.round((Number(n) || 0) * 100) / 100
+// Quantos ciclos de salário (começando no ciclo atual) existem até a data da meta. Mínimo 1.
+function cyclesUntil(start, payDay, date) {
+  const y = start.getFullYear(), m = start.getMonth()
+  let k = 0
+  while (k < 600 && at(y, m + k, payDay) < date) k++
+  return Math.max(1, k)
+}
+
 function plan(s0, tier) {
   const canVar = tier !== 'free'
   const { today, start, end } = cycle(s0.payDay)
@@ -56,13 +66,21 @@ function plan(s0, tier) {
   // Objetivos. O valor reservado por ciclo (need) é calculado sobre o que faltava NO INÍCIO
   // do ciclo (left + depósitos deste ciclo). Assim, guardar dinheiro não "libera" mais gasto livre.
   const deps = s.deposits || []
+  // Correções para os números baterem entre Início, Metas e avisos:
+  // - valores arredondados em centavos (antes sobrava R$ 0,0000001 e a meta nunca "batia");
+  // - meses = quantos ciclos de salário cabem até a data, contados do início do ciclo atual.
+  //   Antes contava de hoje com arredondamento, e o "guardar por mês" mudava a cada dia;
+  // - a porcentagem só mostra 100% quando a meta foi batida de verdade (99,6% aparecia "100%");
+  // - "neste ciclo já guardou" nunca passa do total guardado (quando a pessoa diminui o "já guardei").
   const goals = (s.goals || []).map(g => {
-    const dep = deps.filter(d => d.goalId === g.id && d.date >= a0 && d.date < b0).reduce((a, d) => a + d.value, 0)
-    const left = Math.max(0, g.target - g.saved)
-    const before = Math.min(g.target, Math.max(0, g.target - (g.saved - dep)))
-    const months = g.date ? Math.max(1, Math.round(diff(today, new Date(g.date + 'T00:00')) / 30.44)) : 0
-    const need = months ? before / months : 0
-    return { ...g, left, months, need, dep, todo: Math.max(0, need - dep), pct: g.target ? Math.min(100, (g.saved / g.target) * 100) : 0 }
+    const target = cents(g.target), saved = cents(g.saved)
+    const dep = Math.min(saved, cents(deps.filter(d => d.goalId === g.id && d.date >= a0 && d.date < b0).reduce((a, d) => a + d.value, 0)))
+    const left = cents(Math.max(0, target - saved))
+    const before = cents(Math.min(target, Math.max(0, target - (saved - dep))))
+    const months = g.date ? cyclesUntil(start, s.payDay, new Date(g.date + 'T00:00')) : 0
+    const need = months ? Math.ceil((before / months) * 100) / 100 : 0
+    const pct = !target ? 0 : left === 0 ? 100 : Math.min(99, Math.floor((saved / target) * 100))
+    return { ...g, target, saved, left, months, need, dep, todo: cents(Math.max(0, need - dep)), pct }
   })
   const left = goals.reduce((a, g) => a + g.left, 0)
   const goalNeed = goals.reduce((a, g) => a + g.need, 0)
@@ -131,7 +149,7 @@ function alerts(s, P) {
     if (b > 0 && used >= b * 0.8)
       a.push({ id: 'bud' + k, tone: used > b ? 'bad' : 'warn', title: used > b ? `${label}: limite estourado` : `${label}: ${Math.round((used / b) * 100)}% usado`, text: used > b ? `Passou ${brl(used - b)} do planejado.` : `Restam ${brl(b - used)} neste ciclo.`, tab: 'gastos' })
   })
-  return [...controlAlerts(s, P), ...a]
+  return [...controlAlerts(s, P), ...loanAlerts(s, brl), ...a]
 }
 
 const ICONS = {
@@ -140,12 +158,13 @@ const ICONS = {
   home: 'M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z', list: 'M4 6h16M4 12h16M4 18h10',
   target: 'M12 3a9 9 0 100 18 9 9 0 000-18zm0 5a4 4 0 100 8 4 4 0 000-8z', sliders: 'M4 7h10m4 0h2M4 17h2m4 0h10M14 4v6M6 14v6',
   bell: 'M6 16v-5a6 6 0 1112 0v5l2 2H4zM10 21h4',
+  hand: 'M3 12h4l3-3h5a2 2 0 010 4h-3m-9 5h5l7-4 4-2M3 12v6',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zm10-3a3 3 0 100 6 3 3 0 000-6z',
 }
 const Ic = ({ n }) => (
   <svg viewBox="0 0 24 24" className="ic" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[n]} /></svg>
 )
-const TABS = [['inicio', 'Início', 'home'], ['gastos', 'Gastos', 'list'], ['meta', 'Metas', 'target'], ['relatorio', 'Relatório', 'chart'], ['plano', 'Plano', 'sliders'], ['dicas', 'Dicas', 'bulb'], ['conta', 'Conta', 'user']]
+const TABS = [['inicio', 'Início', 'home'], ['gastos', 'Gastos', 'list'], ['meta', 'Metas', 'target'], ['emprestimos', 'Empréstimos', 'hand'], ['relatorio', 'Relatório', 'chart'], ['plano', 'Plano', 'sliders'], ['dicas', 'Dicas', 'bulb'], ['conta', 'Conta', 'user']]
 const SUBTABS = ['indique', 'chat', 'visual']
 
 function useCount(v) {
@@ -272,6 +291,7 @@ function Main() {
         {tab === 'inicio' && <Inicio {...props} />}
         {tab === 'gastos' && <Gastos {...props} />}
         {tab === 'meta' && <Meta {...props} />}
+        {tab === 'emprestimos' && <Emprestimos {...props} />}
         {tab === 'plano' && <Plano {...props} />}
         {tab === 'relatorio' && <Relatorio {...props} />}
         {tab === 'dicas' && <Dicas {...props} />}
@@ -575,7 +595,8 @@ function GoalCard({ g, act, m, say }) {
   const dep = async e => {
     e.preventDefault()
     if (!v || busy) return
-    const after = Math.min(100, ((g.saved + v) / g.target) * 100)
+    const total = cents(g.saved + v)
+    const after = total >= g.target ? 100 : Math.floor((total / g.target) * 100)
     const hit = [100, 75, 50, 25].find(x => g.pct < x && after >= x)
     setBusy(true)
     const saved = await act.deposit(g.id, v)
