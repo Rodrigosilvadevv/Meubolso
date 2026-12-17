@@ -57,7 +57,7 @@ jobs:
       - name: Capacitor Sync iOS
         run: npx cap sync ios
 
-      - name: Configure iOS Capabilities and Version 1.0.3
+      - name: Configure iOS Capabilities and Version 1.0.4
         run: |
           cat > ios/App/App/App.entitlements <<'EOF'
           <?xml version="1.0" encoding="UTF-8"?>
@@ -81,8 +81,8 @@ jobs:
           $PB -c "Add :UIBackgroundModes:0 string remote-notification" "$PLIST" || true
           $PB -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST" || true
 
-          # Força a versão pública para 1.0.3 e o build number dinâmico por tentativa
-          $PB -c "Set :CFBundleShortVersionString 1.0.3" "$PLIST" || $PB -c "Add :CFBundleShortVersionString string 1.0.3" "$PLIST"
+          # Força a versão pública para 1.0.4 e o build number dinâmico por tentativa
+          $PB -c "Set :CFBundleShortVersionString 1.0.4" "$PLIST" || $PB -c "Add :CFBundleShortVersionString string 1.0.4" "$PLIST"
           $PB -c "Set :CFBundleVersion ${{ github.run_number }}.${{ github.run_attempt }}" "$PLIST" || true
 
           cat "$PLIST"
